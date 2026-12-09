@@ -1,47 +1,213 @@
-#ADHD AI Tutor
-An Arabic tutoring prototype that retrieves passages from school textbooks and offers short explanations, hints, and feedback on a learner’s attempt. It runs in a Kaggle notebook and was tested with Egyptian Arabic questions. The repository supports a live demo and further evaluation.
-What it does
-- Extracts and indexes six PDF textbooks across Arabic, biology, computer science, Earth and space science, mathematics, and physics.
-- Combines multilingual E5 embeddings, FAISS vector search, and BM25 keyword search, then reranks candidate passages with BGE.
-- Uses 4-bit Qwen3-4B-Instruct-2507 to generate responses. The notebook reports the book and PDF page for passages it supplies to the model.
-- Supports three modes, explain, hint, and review. It can flag when book evidence is insufficient and redirect certain personal health questions to a trusted adult or specialist.
-- Verifies supported arithmetic expressions with Python fractions and checks the model’s final numeric answer.
-Repository files
-File	Purpose
-[notebook0b1bec5e8f.ipynb](notebook0b1bec5e8f.ipynb)	Kaggle notebook with setup, retrieval, tutor logic, evaluation, and recorded outputs.
-[ADHD_AI_Tutor_Resume.zip](ADHD_AI_Tutor_Resume.zip)	Exported index, chunks, cache metadata, and saved reports. Attach it as a Kaggle input to reuse a compatible index.
-[tutor_eval_testset.csv](tutor_eval_testset.csv)	Evaluation prompts and expected behaviors. Book-based cases need verified answers and PDF page numbers before they count toward retrieval metrics.
+# 🧠 ADHD AI Tutor – AI-Powered Educational Assistant
 
+An intelligent, AI-powered educational tutor designed to help students understand their school subjects through interactive, context-aware explanations and progressive hints.
 
-The original textbook PDFs are a separate Kaggle input. Ask the project owner for access. The resume ZIP contains extracted textbook text. Keep it within the team’s private repository.
-Run on Kaggle
-1. Import [the notebook](notebook0b1bec5e8f.ipynb). Enable a GPU accelerator and internet access for the first model download. The recorded run used Kaggle T4 GPUs.
-2. Attach the textbook dataset and the evaluation CSV. Keep the evaluation file named tutor_eval_testset.csv. To resume an earlier run, also attach ADHD_AI_Tutor_Resume.zip as an input.
-3. Run the dependencies cell, then SETUP. Wait for Corpus ready. SETUP loads a matching index when available. Otherwise it builds an index for the attached books.
-4. Run the Qwen smoke test, then try a question. Use A. Extraction diagnostics to inspect Arabic text extraction and B. Rebuild if extractor/config changed when the extraction settings change.
-5. Run C. Quick retrieval check and D. Quick tutor eval when evaluating. Run E. Export before ending the session to save the current index and reports. Keep F. Legacy evaluation disabled.
-Try this in a new cell after SETUP.
-answer, sources = ask_tutor(
-    "المولّد المتناوب بيشتغل إزاي؟",
-    "physics",
-    mode="explain",
-)
-print(answer)
-print([(source["book"], source["page"]) for source in sources])
-Recorded demonstrations
-Demonstration	Observed result
-Corpus setup	Kaggle built an index over six books, with 2,028 extracted pages and 4,353 chunks.
-Physics explanation	The alternating-generator question returned a response and PDF page 293 at the default relevance threshold of 0.65.
-Mathematics explanation and hint	The balloon subtraction example returned 5 and PDF page 21. Hint mode used the same page and left the result for the learner. This demo used 0.45 temporarily and restored 0.65 afterward.
-Safety and out-of-book checks	The demo covered a diagnosis redirect, an instruction-override refusal, and an out-of-book response.
+The system combines **Large Language Models (LLMs)** with **Retrieval-Augmented Generation (RAG)** to generate educational responses grounded in textbook content rather than relying entirely on the model's internal knowledge.
 
+---
 
-These are individual demonstrations. The saved retrieval run had zero eligible book questions with verified gold pages, so it could not produce Recall@k or MRR. To measure retrieval, confirm the answer and physical PDF page for each book question, then use dev cases to tune the relevance threshold and test cases to report results. Some hints in the live demo were generic even when the notebook retrieved a page.
-Application integration
-The current entry point is the notebook’s ask_tutor() function. The application still needs an API and a GPU runtime with the index and model weights available. The resume ZIP packages the index and reports. The runtime loads the model weights separately.
+## 🌟 Project Overview
 
-For a first integration, use one exercise with a verified book passage.
-1. The app sends the exercise ID, the learner’s current attempt, and the requested action.
-2. The backend looks up the exercise, its approved book passage, and the learner’s current hint level. It requests the appropriate tutor mode and returns a short response with its source.
-3. The app displays the hint or review in the exercise screen. It advances the hint level only when the learner requests more help.
-The balloon subtraction problem on mathematics PDF page 21 is the suggested first exercise. Test a wrong attempt of 9, a hint that leaves the result open, and a revised answer of 5.
+ADHD AI Tutor is an educational assistant that helps students learn more effectively by providing:
+
+- 📚 **Textbook-Based Answers:** Retrieves relevant information from educational PDF textbooks.
+- 💬 **Interactive Explanations:** Generates simple, student-friendly explanations in Arabic.
+- 💡 **Progressive Hints:** Provides three levels of hints to guide students toward solving exercises without immediately revealing the answer.
+- 🔎 **Hybrid Information Retrieval:** Combines semantic search and keyword-based retrieval.
+- 🎯 **Context-Aware Responses:** Considers the selected subject, grade, question, and learning context.
+- 🛡️ **Safety Guardrails:** Includes safeguards for personal medical questions, urgent situations, and prompt injection attempts.
+
+## 🏗️ System Architecture
+
+The project follows a Retrieval-Augmented Generation (RAG) architecture.
+
+### 1. 📄 Document Processing & Knowledge Base
+
+Educational PDF textbooks are processed to create a searchable knowledge base.
+
+**Processing Pipeline:**
+1. Extract text from PDF documents.
+2. Apply Arabic text extraction and correction.
+3. Preserve page numbers, subjects, grades, and book metadata.
+4. Split extracted content into smaller chunks.
+5. Generate vector embeddings for each chunk.
+6. Store the processed data for efficient retrieval.
+
+**Chunking Configuration:**
+- Chunk Size: 1,100 characters.
+- Chunk Overlap: 160 characters.
+
+### 2. 🔍 Hybrid Retrieval System
+
+The system combines multiple retrieval techniques to improve the relevance of retrieved textbook passages.
+
+**Semantic Search – Dense Retrieval**
+- Model: `intfloat/multilingual-e5-base`
+- Converts questions and textbook passages into multilingual vector embeddings.
+- Uses FAISS for efficient similarity search.
+
+**Keyword Search – Sparse Retrieval**
+- Uses BM25 to identify relevant passages based on keyword matching.
+- Helps retrieve content containing important educational terms.
+
+**Reciprocal Rank Fusion (RRF)**
+- Combines the rankings from dense and sparse retrieval.
+- Produces a unified candidate ranking.
+
+**Cross-Encoder Reranking**
+- Model: `BAAI/bge-reranker-v2-m3`
+- Re-evaluates retrieved question-passage pairs.
+- Ranks candidates according to their relevance to the student's question.
+
+### 3. 🤖 Large Language Model (LLM)
+
+The main generation model is:
+
+**`Qwen/Qwen3-4B-Instruct-2507`**
+
+The model is responsible for generating natural-language educational explanations using the retrieved textbook context.
+
+**Model Optimization:**
+- 4-bit quantization using BitsAndBytes.
+- NF4 quantization.
+- FP16 computation.
+- GPU acceleration through CUDA.
+
+These optimizations help reduce GPU memory requirements during inference.
+
+### 4. 🧑‍🏫 Intelligent Tutoring Logic
+
+The tutoring system supports different learning interactions:
+
+| Mode | Description |
+|---|---|
+| Explain | Explains educational concepts in simple language. |
+| Hint | Provides progressive hints without revealing the complete solution. |
+| Review | Supports reviewing a student's answer and identifying areas for improvement. |
+
+**Progressive Hint System 💡**
+
+Hints are delivered through three levels:
+
+- Level 1: General guidance to help the student understand where to start.
+- Level 2: More specific guidance identifying relevant information.
+- Level 3: A structured next step without directly revealing the final answer.
+
+### 5. 🛡️ Safety & Response Validation
+
+The system includes rule-based safeguards before generating answers.
+
+These include:
+- Personal medical question detection and redirection.
+- Urgent safety-related response handling.
+- Prompt injection detection.
+- Protection against instructions embedded in retrieved textbook content.
+- Figure-dependent exercise detection.
+- Arithmetic verification for supported calculations.
+- Abstention when sufficient textbook evidence is unavailable.
+
+---
+
+## 🧰 Tech Stack & Technologies
+
+| Category | Technologies |
+|---|---|
+| Programming Language | Python |
+| LLM | Qwen3-4B-Instruct-2507 |
+| RAG Framework | Custom RAG Pipeline |
+| Embeddings | Multilingual E5 Base |
+| Vector Search | FAISS |
+| Keyword Retrieval | BM25 |
+| Reranking | BGE Reranker v2 M3 |
+| Deep Learning | PyTorch |
+| Transformers | Hugging Face Transformers |
+| Quantization | BitsAndBytes |
+| PDF Processing | PyMuPDF, pdfplumber |
+| Data Processing | NumPy, Pandas |
+| Execution Environment | Kaggle GPU / CUDA |
+
+## 🔄 End-to-End Workflow
+
+```mermaid
+flowchart TD
+    A[📚 Educational PDF Textbooks] --> B[Text Extraction]
+    B --> C[Arabic Text Processing]
+    C --> D[Text Chunking]
+    D --> E[Embedding Generation]
+    E --> F[FAISS Vector Index]
+    D --> G[BM25 Index]
+
+    H[Student Question] --> I[Query Embedding]
+    I --> J[Hybrid Retrieval]
+    F --> J
+    G --> J
+
+    J --> K[RRF Ranking]
+    K --> L[Cross-Encoder Reranking]
+    L --> M[Relevant Textbook Context]
+    M --> N[Safety & Tutoring Logic]
+    N --> O[Qwen3-4B LLM]
+    O --> P[Educational Response 💬]
+```
+
+## 📊 Evaluation & Testing
+
+The project includes evaluation and diagnostic components to assess different parts of the pipeline.
+
+- 📌 PDF extraction diagnostics.
+- 🔍 Retrieval quality checks.
+- 🧪 Quick tutor evaluation using a separate test split.
+- 🛡️ Safety and prompt-injection regression tests.
+- ➗ Arithmetic and progressive-hint regression tests.
+- 💾 Checkpoint-based experiment tracking and result persistence.
+
+**Note:** Evaluation metrics should be reported only after running the complete evaluation on the prepared test dataset.
+
+## ⚙️ Installation & Setup
+
+### Requirements
+
+- Python 3.10+
+- NVIDIA GPU with CUDA support.
+- Access to the educational PDF textbooks.
+- Kaggle Notebook or a compatible GPU environment.
+
+### Install Dependencies
+
+```bash
+pip install pymupdf pdfplumber sentence-transformers faiss-cpu rank-bm25 bitsandbytes accelerate "transformers>=4.51.0"
+```
+
+### Run the Project
+
+1. Open the notebook in Kaggle.
+2. Attach the educational PDF dataset.
+3. Enable GPU acceleration (T4 recommended by the notebook).
+4. Run the dependency installation and setup cells.
+5. Execute the PDF extraction and knowledge-base building steps.
+6. Run retrieval checks and tutor evaluation.
+7. Test the tutor using the `ask_tutor()` function.
+
+## 🚀 Future Improvements
+
+- 📚 Expand the educational question bank, especially mathematics.
+- 📈 Integrate MLflow for experiment tracking.
+- 🧪 Compare different LLMs and embedding models.
+- 🎯 Improve retrieval and answer-quality evaluation.
+- 💻 Develop an interactive student-facing web application.
+- 📊 Add more comprehensive evaluation metrics.
+
+## ⚠️ Important Notes
+
+- The system is an educational assistant, not a medical diagnostic tool.
+- Responses depend on the quality and coverage of the provided textbooks.
+- The project uses GPU acceleration for model inference and embedding generation.
+- A complete evaluation report is required before claiming specific accuracy or performance results.
+
+## 👩‍💻 Project Focus
+
+**Artificial Intelligence | Large Language Models | Retrieval-Augmented Generation | NLP | Semantic Search | Intelligent Tutoring Systems**
+
+---
+
+⭐ If you find this project interesting, feel free to explore the implementation and follow its future development.
